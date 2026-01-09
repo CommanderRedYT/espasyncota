@@ -156,8 +156,14 @@ OtaCloudUpdateStatus EspAsyncOta::status() const
     return OtaCloudUpdateStatus::Idle;
 }
 
-std::expected<void, std::string> EspAsyncOta::trigger(std::string_view url, std::string_view cert_pem, bool use_global_ca,
-                                                      std::string_view client_key, std::string_view client_cert)
+std::expected<void, std::string> EspAsyncOta::trigger(
+    const std::string_view url,
+    const std::string_view cert_pem,
+    const bool use_global_ca,
+    const std::string_view client_key,
+    const std::string_view client_cert,
+    const int buffer_size
+)
 {
     if (!m_taskHandle)
     {
@@ -185,6 +191,7 @@ std::expected<void, std::string> EspAsyncOta::trigger(std::string_view url, std:
     m_use_global_ca = use_global_ca;
     m_client_key = client_key;
     m_client_cert = client_cert;
+    m_buffer_size = buffer_size;
 
     m_eventGroup.setBits(START_REQUEST_BIT);
     ESP_LOGI(TAG, "ota cloud update triggered");
@@ -315,6 +322,10 @@ void EspAsyncOta::otaTask()
 
         esp_http_client_config_t config{};
         config.url = m_url.c_str();
+
+        config.buffer_size = m_buffer_size;
+        config.buffer_size_tx = m_buffer_size;
+
         if (!m_cert_pem.empty())
         {
             config.cert_pem = m_cert_pem.data();

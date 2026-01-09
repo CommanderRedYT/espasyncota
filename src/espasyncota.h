@@ -7,6 +7,7 @@
 
 // esp-idf includes
 #include <esp_app_desc.h>
+#include <esp_http_client.h>
 
 // local includes
 #include "taskutils.h"
@@ -39,7 +40,7 @@ public:
     const std::optional<esp_app_desc_t> &appDesc() const { return m_appDesc; }
     OtaCloudUpdateStatus status() const;
     std::expected<void, std::string> trigger(std::string_view url, std::string_view cert_pem, bool use_global_ca,
-                                             std::string_view client_key, std::string_view client_cert);
+                                             std::string_view client_key, std::string_view client_cert, int buffer_size = DEFAULT_HTTP_BUF_SIZE);
     std::expected<void, std::string> abort();
 
     void update();
@@ -68,5 +69,6 @@ private:
     bool m_use_global_ca;
     std::string_view m_client_key;
     std::string_view m_client_cert;
+    int m_buffer_size{DEFAULT_HTTP_BUF_SIZE};
 };
 
