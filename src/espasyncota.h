@@ -9,11 +9,11 @@
 #include <esp_app_desc.h>
 #include <esp_http_client.h>
 
-// local includes
-#include "taskutils.h"
-#include "wrappers/event_group.h"
-#include "espchrono.h"
-#include "cpptypesafeenum.h"
+// 3rdparty lib includes
+#include <cpptypesafeenum.h>
+#include <espchrono.h>
+#include <taskutils.h>
+#include <wrappers/event_group.h>
 
 #define OtaCloudUpdateStatusValues(x) \
     x(Idle) \
@@ -27,18 +27,18 @@ DECLARE_TYPESAFE_ENUM(OtaCloudUpdateStatus, : uint8_t, OtaCloudUpdateStatusValue
 class EspAsyncOta
 {
 public:
-    EspAsyncOta(const char *taskName="asyncOtaTask", uint32_t stackSize=4096, espcpputils::CoreAffinity coreAffinity=espcpputils::CoreAffinity::Core1);
+    explicit EspAsyncOta(const char *taskName="asyncOtaTask", uint32_t stackSize=4096, espcpputils::CoreAffinity coreAffinity=espcpputils::CoreAffinity::Core1);
     ~EspAsyncOta();
 
     std::expected<void, std::string> startTask();
     std::expected<void, std::string> endTask();
 
-    int progress() const { return m_progress; }
-    std::optional<int> totalSize() const { return m_totalSize; }
+    [[nodiscard]] int progress() const { return m_progress; }
+    [[nodiscard]] std::optional<int> totalSize() const { return m_totalSize; }
     void setTotalSize(int totalSize) { m_totalSize = totalSize; }
-    const std::string &message() const { return m_message; }
-    const std::optional<esp_app_desc_t> &appDesc() const { return m_appDesc; }
-    OtaCloudUpdateStatus status() const;
+    [[nodiscard]] const std::string &message() const { return m_message; }
+    [[nodiscard]] const std::optional<esp_app_desc_t> &appDesc() const { return m_appDesc; }
+    [[nodiscard]] OtaCloudUpdateStatus status() const;
     std::expected<void, std::string> trigger(std::string_view url, std::string_view cert_pem, bool use_global_ca,
                                              std::string_view client_key, std::string_view client_cert, int buffer_size = DEFAULT_HTTP_BUF_SIZE);
     std::expected<void, std::string> abort();
@@ -66,7 +66,7 @@ private:
 
     std::string m_url;
     std::string_view m_cert_pem;
-    bool m_use_global_ca;
+    bool m_use_global_ca{};
     std::string_view m_client_key;
     std::string_view m_client_cert;
     int m_buffer_size{DEFAULT_HTTP_BUF_SIZE};

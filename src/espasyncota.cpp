@@ -23,7 +23,7 @@
 using namespace std::chrono_literals;
 
 namespace {
-constexpr const char * const TAG = "ASYNC_OTA";
+constexpr char TAG[] = "ASYNC_OTA";
 
 constexpr int TASK_RUNNING_BIT = BIT0;
 constexpr int START_REQUEST_BIT = BIT1;
@@ -36,7 +36,7 @@ constexpr int TASK_ENDED_BIT = BIT7;
 constexpr int ABORT_REQUEST_BIT = BIT8;
 } // namespace
 
-EspAsyncOta::EspAsyncOta(const char *taskName, uint32_t stackSize, espcpputils::CoreAffinity coreAffinity) :
+EspAsyncOta::EspAsyncOta(const char *taskName, const uint32_t stackSize, const espcpputils::CoreAffinity coreAffinity) :
     m_taskName{taskName},
     m_stackSize{stackSize},
     m_coreAffinity{coreAffinity}
@@ -46,7 +46,8 @@ EspAsyncOta::EspAsyncOta(const char *taskName, uint32_t stackSize, espcpputils::
 
 EspAsyncOta::~EspAsyncOta()
 {
-    endTask();
+    if (const auto res = endTask(); !res)
+        ESP_LOGW(TAG, "endTask() returned %s", res.error().c_str());
 }
 
 std::expected<void, std::string> EspAsyncOta::startTask()
@@ -67,8 +68,7 @@ std::expected<void, std::string> EspAsyncOta::startTask()
 
     m_eventGroup.clearBits(TASK_RUNNING_BIT | START_REQUEST_BIT | REQUEST_RUNNING_BIT | REQUEST_VERIFYING_BIT | REQUEST_FINISHED_BIT | REQUEST_SUCCEEDED_BIT | END_TASK_BIT | TASK_ENDED_BIT | ABORT_REQUEST_BIT);
 
-    const auto result = espcpputils::createTask(otaTask, m_taskName, m_stackSize, this, 10, &m_taskHandle, m_coreAffinity);
-    if (result != pdPASS)
+    if (const auto result = espcpputils::createTask(otaTask, m_taskName, m_stackSize, this, 10, &m_taskHandle, m_coreAffinity); result != pdPASS)
     {
         auto msg = std::format("failed creating ota task {}", result);
         ESP_LOGE(TAG, "%.*s", msg.size(), msg.data());
@@ -214,15 +214,6 @@ std::expected<void, std::string> EspAsyncOta::abort()
 
 void EspAsyncOta::update()
 {
-    //if (!m_taskHandle)
-    //{
-    //    if (const auto result = startTask(); !result)
-    //    {
-    //        ESP_LOGE(TAG, "starting OTA task failed: %.*s", result.error().size(), result.error().data());
-    //        return;
-    //    }
-    //}
-
     if (const auto bits = m_eventGroup.getBits(); bits & (START_REQUEST_BIT | REQUEST_RUNNING_BIT))
     {
         if (!m_lastInfo || espchrono::ago(*m_lastInfo) >= 1s)
@@ -275,9 +266,9 @@ void EspAsyncOta::update()
     }
 }
 
-/*static*/ void EspAsyncOta::otaTask(void *arg)
+void EspAsyncOta::otaTask(void *arg)
 {
-    auto _this = reinterpret_cast<EspAsyncOta*>(arg);
+    const auto _this = static_cast<EspAsyncOta*>(arg);
 
     assert(_this);
 
@@ -286,10 +277,10 @@ void EspAsyncOta::update()
 
 void EspAsyncOta::otaTask()
 {
-    auto helper = cpputils::makeCleanupHelper([&](){
+    auto helper = cpputils::makeCleanupHelper([&]{
         m_eventGroup.clearBits(TASK_RUNNING_BIT);
-        m_taskHandle = NULL;
-        vTaskDelete(NULL);
+        m_taskHandle = nullptr;
+        vTaskDelete(nullptr);
     });
 
     m_eventGroup.setBits(TASK_RUNNING_BIT);
@@ -297,8 +288,7 @@ void EspAsyncOta::otaTask()
     while (true)
     {
         {
-            const auto bits = m_eventGroup.waitBits(START_REQUEST_BIT, true, true, portMAX_DELAY);
-            if (!(bits & START_REQUEST_BIT))
+            if (const auto bits = m_eventGroup.waitBits(START_REQUEST_BIT, true, true, portMAX_DELAY); !(bits & START_REQUEST_BIT))
                 continue;
         }
 
@@ -370,7 +360,7 @@ void EspAsyncOta::otaTask()
             }
         }
 
-        if (https_ota_handle == NULL)
+        if (https_ota_handle == nullptr)
         {
             ESP_LOGE(TAG, "ota handle invalid");
             m_message = std::format("ota handle invalid (at {})",
