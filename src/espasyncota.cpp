@@ -34,6 +34,45 @@ constexpr int REQUEST_SUCCEEDED_BIT = BIT5;
 constexpr int END_TASK_BIT = BIT6;
 constexpr int TASK_ENDED_BIT = BIT7;
 constexpr int ABORT_REQUEST_BIT = BIT8;
+
+std::mutex otaInitMutex;
+const std::map<std::string, std::string> *activeHeadersPtr = nullptr;
+
+esp_err_t otaHttpClientInitCb(const esp_http_client_handle_t http_client)
+{
+    if (!http_client || !activeHeadersPtr)
+        return ESP_OK;
+
+    for (const auto &[key, value] : *activeHeadersPtr)
+    {
+        if (const esp_err_t err = esp_http_client_set_header(http_client, key.c_str(), value.c_str()); err != ESP_OK)
+        {
+            ESP_LOGE(TAG, "esp_http_client_set_header(%s) failed: %s", key.c_str(), esp_err_to_name(err));
+            return err;
+        }
+    }
+    return ESP_OK;
+}
+
+struct ScopedOtaHeaders
+{
+    std::lock_guard<std::mutex> lock{otaInitMutex};
+    const std::map<std::string, std::string> *prev = nullptr;
+
+    explicit ScopedOtaHeaders(const std::map<std::string, std::string> &headers)
+        : prev(activeHeadersPtr)
+    {
+        activeHeadersPtr = &headers;
+    }
+
+    ~ScopedOtaHeaders()
+    {
+        activeHeadersPtr = prev;
+    }
+
+    ScopedOtaHeaders(const ScopedOtaHeaders &) = delete;
+    ScopedOtaHeaders &operator=(const ScopedOtaHeaders &) = delete;
+};
 } // namespace
 
 EspAsyncOta::EspAsyncOta(const char *taskName, const uint32_t stackSize, const espcpputils::CoreAffinity coreAffinity) :
@@ -162,6 +201,7 @@ std::expected<void, std::string> EspAsyncOta::trigger(
     const bool use_global_ca,
     const std::string_view client_key,
     const std::string_view client_cert,
+    const std::map<std::string, std::string> &requestHeaders,
     const int buffer_size
 )
 {
@@ -192,6 +232,7 @@ std::expected<void, std::string> EspAsyncOta::trigger(
     m_client_key = client_key;
     m_client_cert = client_cert;
     m_buffer_size = buffer_size;
+    m_requestHeaders = requestHeaders;
 
     m_eventGroup.setBits(START_REQUEST_BIT);
     ESP_LOGI(TAG, "ota cloud update triggered");
@@ -343,6 +384,7 @@ void EspAsyncOta::otaTask()
 
         esp_https_ota_config_t ota_config = {
             .http_config = &config,
+            .http_client_init_cb = otaHttpClientInitCb,
         };
 
         esp_https_ota_handle_t https_ota_handle{};
@@ -350,6 +392,7 @@ void EspAsyncOta::otaTask()
         ESP_LOGI(TAG, "esp_https_ota_begin()... (%s)", m_url.c_str());
 
         {
+            ScopedOtaHeaders scope{m_requestHeaders};
             const auto result = esp_https_ota_begin(&ota_config, &https_ota_handle);
             ESP_LOG_LEVEL_LOCAL((result == ESP_OK ? ESP_LOG_INFO : ESP_LOG_ERROR), TAG, "esp_https_ota_begin() returned: %s", esp_err_to_name(result));
             if (result != ESP_OK)

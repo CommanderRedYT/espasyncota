@@ -1,9 +1,10 @@
 #pragma once
 
 // system includes
+#include <expected>
+#include <map>
 #include <optional>
 #include <string>
-#include <expected>
 
 // esp-idf includes
 #include <esp_app_desc.h>
@@ -40,7 +41,12 @@ public:
     [[nodiscard]] const std::optional<esp_app_desc_t> &appDesc() const { return m_appDesc; }
     [[nodiscard]] OtaCloudUpdateStatus status() const;
     std::expected<void, std::string> trigger(std::string_view url, std::string_view cert_pem, bool use_global_ca,
-                                             std::string_view client_key, std::string_view client_cert, int buffer_size = DEFAULT_HTTP_BUF_SIZE);
+                                             std::string_view client_key, std::string_view client_cert, const std::map<std::string, std::string> &requestHeaders, int buffer_size = DEFAULT_HTTP_BUF_SIZE);
+    std::expected<void, std::string> trigger(const std::string_view url, const std::string_view cert_pem, const bool use_global_ca,
+                                             const std::string_view client_key, const std::string_view client_cert, const int buffer_size = DEFAULT_HTTP_BUF_SIZE)
+    {
+        return trigger(url, cert_pem, use_global_ca, client_key, client_cert, {}, buffer_size);
+    }
     std::expected<void, std::string> abort();
 
     void update();
@@ -70,5 +76,7 @@ private:
     std::string_view m_client_key;
     std::string_view m_client_cert;
     int m_buffer_size{DEFAULT_HTTP_BUF_SIZE};
+
+    std::map<std::string, std::string> m_requestHeaders;
 };
 
